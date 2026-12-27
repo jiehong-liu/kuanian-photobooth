@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>跨年照相馆 · 新年的第一张合照</title>
+<style>
+  :root {
+    --red: #c0392b;
+    --deep-red: #8e2418;
+    --cream: #fdf6e9;
+    --paper: #f5e6c8;
+    --ink: #3a2a20;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: var(--deep-red);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+  .page { display: none; max-width: 480px; margin: 0 auto; padding: 24px 20px 48px; min-height: 100vh; }
+  .page.active { display: block; animation: fadeIn .35s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  /* 拍立得相框 */
+  .polaroid {
+    background: #fff;
+    padding: 12px 12px 44px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    transform: rotate(-1.5deg);
+    position: relative;
+  }
+  .polaroid img { width: 100%; display: block; }
+  .polaroid .caption {
+    position: absolute; bottom: 10px; left: 0; right: 0;
+    text-align: center; font-size: 14px; color: #8a6d4a; font-family: "Songti SC", serif;
+  }
+  .polaroid.right { transform: rotate(1.8deg); }
+
+  .brand { text-align: center; color: var(--cream); padding: 16px 0 8px; }
+  .brand h1 { font-size: 30px; letter-spacing: 4px; font-family: "Songti SC", "STSong", serif; }
+  .brand p { font-size: 13px; opacity: .85; margin-top: 8px; letter-spacing: 2px; }
+  .countdown { color: #ffd98e; font-size: 15px; margin-top: 12px; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+
+  .card {
+    background: var(--cream);
+    border-radius: 16px;
+    padding: 24px 20px;
+    margin-top: 20px;
+    box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  }
+  .card h2 { font-size: 17px; margin-bottom: 14px; color: var(--deep-red); }
+  .hint { font-size: 12px; color: #9b8571; line-height: 1.7; margin-top: 12px; }
+
+  input.code-input {
+    width: 100%; padding: 14px; font-size: 18px; text-align: center;
+    letter-spacing: 3px; border: 2px solid #e0cba8; border-radius: 10px;
+    background: #fff; outline: none; text-transform: uppercase;
+  }
+  input.code-input:focus { border-color: var(--red); }
+
+  .birth-row { display: flex; gap: 10px; margin-top: 4px; }
+  .birth-field { flex: 1; }
+  .birth-field label { display: block; font-size: 12px; color: #9b8571; margin-bottom: 6px; }
+  .birth-field input {
+    width: 100%; padding: 12px; font-size: 16px; text-align: center;
+    border: 2px solid #e0cba8; border-radius: 10px; background: #fff; outline: none;
+  }
+  .birth-field input:focus { border-color: var(--red); }
+  .stamp-preview {
+    margin-top: 12px; text-align: center; font-size: 13px; color: var(--deep-red);
+    font-weight: 600; min-height: 18px;
+  }
+
+  .btn {
+    display: block; width: 100%; padding: 15px; margin-top: 16px;
+    background: var(--red); color: #fff; border: none; border-radius: 12px;
+    font-size: 16px; font-weight: 600; letter-spacing: 2px; cursor: pointer;
+    transition: transform .1s, opacity .2s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .5; }
+  .btn.ghost { background: transparent; color: var(--red); border: 2px solid var(--red); }
+
+  .styles { display: flex; gap: 10px; margin-top: 12px; }
+  .style-chip {
+    flex: 1; padding: 10px 4px; border: 2px solid #e0cba8; border-radius: 10px;
+    text-align: center; font-size: 13px; cursor: pointer; background: #fff;
+  }
+  .style-chip.sel { border-color: var(--red); color: var(--red); font-weight: 600; background: #fff5f0; }
+
+  .upload-box {
+    border: 2px dashed #d9bd93; border-radius: 12px; padding: 28px 16px;
+    text-align: center; color: #9b8571; cursor: pointer; background: #fff;
+  }
+  .upload-box img { max-width: 100%; max-height: 260px; border-radius: 8px; }
+
+  .agree { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: #7a6a5a; margin-top: 14px; line-height: 1.6; }
+  .agree input { margin-top: 3px; }
+
+  .error { color: var(--red); font-size: 13px; margin-top: 10px; text-align: center; }
+
+  /* 生成中 */
+  .loading-wrap { text-align: center; padding: 60px 0; color: var(--cream); }
+  .spinner {
+    width: 52px; height: 52px; margin: 0 auto 20px;
+    border: 4px solid rgba(255,255,255,.25); border-top-color: #ffd98e;
+    border-radius: 50%; animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 16px; letter-spacing: 2px; }
+  .loading-sub { font-size: 12px; opacity: .75; margin-top: 10px; }
+
+  .vs-row { display: flex; gap: 12px; align-items: flex-start; margin-top: 20px; }
+  .vs-row .polaroid { flex: 1; }
+  .vs-label { text-align: center; color: #ffd98e; font-size: 12px; letter-spacing: 2px; margin-top: 14px; }
+
+  .share-box { text-align: center; margin-top: 18px; }
+  .ai-badge {
+    display: inline-block; font-size: 11px; color: #fff; background: rgba(0,0,0,.45);
+    padding: 3px 10px; border-radius: 20px; margin-top: 12px;
+  }
+  footer { text-align: center; color: rgba(253,246,233,.5); font-size: 11px; margin-top: 36px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<!-- 第 1 屏：落地页 -->
+<div class="page active" id="page-landing">
+  <div class="brand">
+    <h1>跨年照相馆</h1>
+    <p>要是我们从小就认识，我就能多喜欢你好多年</p>
+    <div class="countdown" id="countdown"></div>
+  </div>
+  <div class="polaroid" style="margin-top:24px;">
+    <img id="demo-img" alt="效果示例">
+    <div class="caption">想象中的第一张合照 · 2002</div>
+  </div>
+  <div class="card">
+    <h2>把你们的合照，带回 20 年前</h2>
+    <div class="hint">
+      上传一张情侣合照，AI 为你们生成「童年版合影」——<br>
+      老照相馆红幕布、胶片颗粒，右下角还有一枚日期戳：<br>
+      按你们的出生年份，自动算回「你们都 6 岁那年」。<br>
+      新年的第一张合照，从「如果我们从小就认识」开始。
+    </div>
+    <button class="btn" onclick="go('page-code')">输入兑换码，开始穿越</button>
+    <div class="hint" style="text-align:center;">还没有兑换码？去小红书店铺「跨年照相馆」领取</div>
+  </div>
+  <footer>AI 生成内容 · 仅供娱乐纪念<br>照片仅用于本次生成，24 小时内自动删除</footer>
+</div>
+
+<!-- 第 2 屏：兑换码 -->
+<div class="page" id="page-code">
+  <div class="brand"><h1>输入兑换码</h1><p>每个码都是一张回到过去的门票</p></div>
+  <div class="card">
+    <input class="code-input" id="code-input" placeholder="KN2027-XXXXXX" maxlength="12" autocomplete="off">
+    <div class="error" id="code-error"></div>
+    <button class="btn" id="redeem-btn" onclick="redeem()">验证兑换码</button>
+    <button class="btn ghost" onclick="go('page-landing')">返回</button>
+  </div>
+</div>
+
+<!-- 第 3 屏：上传 + 风格 -->
+<div class="page" id="page-upload">
+  <div class="brand"><h1>上传你们的合照</h1><p>正面、清晰、两人都在画面里效果最好</p></div>
+  <div class="card">
+    <div class="upload-box" id="upload-box" onclick="document.getElementById('file-input').click()">
+      <div id="upload-placeholder">📷 点击上传情侣合照<br><span style="font-size:12px;">支持 JPG / PNG，10MB 以内</span></div>
+    </div>
+    <input type="file" id="file-input" accept="image/*" style="display:none">
+    <h2 style="margin-top:20px;">你们的出生年份</h2>
+    <div class="hint" style="margin-top:0;">用来算出「你们都 6 岁那年」，照片上的日期戳就是那一年</div>
+    <div class="birth-row">
+      <div class="birth-field">
+        <label>你的出生年份</label>
+        <input id="birth-a" type="number" inputmode="numeric" placeholder="如 1998" min="1950" max="2021">
+      </div>
+      <div class="birth-field">
+        <label>TA 的出生年份</label>
+        <input id="birth-b" type="number" inputmode="numeric" placeholder="如 1999" min="1950" max="2021">
+      </div>
+    </div>
+    <div class="stamp-preview" id="stamp-preview"></div>
+    <h2 style="margin-top:20px;">选择年代风格</h2>
+    <div class="styles">
+      <div class="style-chip sel" data-style="studio90">90年代<br>照相馆</div>
+      <div class="style-chip" data-style="film">老街<br>胶片</div>
+      <div class="style-chip" data-style="datoutie">Y2K<br>大头贴</div>
+    </div>
+    <label class="agree">
+      <input type="checkbox" id="agree-check">
+      <span>我已阅读并同意：照片仅用于本次 AI 生成，生成后 24 小时内自动删除，不用于其他用途。</span>
+    </label>
+    <div class="error" id="upload-error"></div>
+    <button class="btn" onclick="generate()">生成我们的童年合照</button>
+  </div>
+</div>
+
+<!-- 第 4 屏：生成中 -->
+<div class="page" id="page-loading">
+  <div class="loading-wrap">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loading-text">正在回到 2002…</div>
+    <div class="loading-sub">AI 正在寻找你们小时候的样子，大约需要 15-30 秒</div>
+  </div>
+</div>
+
+<!-- 第 5 屏：结果 -->
+<div class="page" id="page-result">
+  <div class="brand"><h1>新年的第一张合照</h1><p>往后每年都拍一张，拍到八十岁</p></div>
+  <div class="vs-row">
+    <div class="polaroid"><img id="before-img"><div class="caption">2026 · 现在</div></div>
+    <div class="polaroid right"><img id="after-img"><div class="caption" id="after-caption">想象中的我们</div></div>
+  </div>
+  <div class="vs-label">— 左右滑动截图，或点击下方下载高清图 —</div>
+  <div class="card share-box">
+    <button class="btn" id="download-btn">下载高清图（含对比拼图）</button>
+    <button class="btn ghost" id="again-btn">再生成一次</button>
+    <button class="btn ghost" onclick="shareInvite()">邀请另一半也来生成</button>
+    <span class="ai-badge">AI 生成 · 跨年照相馆</span>
+  </div>
+  <footer>晒图记得带话题 #要是我们从小就认识 #新年的第一张合照<br>AI 生成内容 · 仅供娱乐纪念</footer>
+</div>
+
+<script>
+let g = { code: "", usesLeft: 0, image: "", style: "studio90", result: "", mock: false, stampYear: null };
+
+// 出生年份 → 日期戳年份（取较晚出生者 + 6 岁，两人都约 6 岁）
+function calcStamp() {
+  const a = parseInt(document.getElementById("birth-a").value, 10);
+  const b = parseInt(document.getElementById("birth-b").value, 10);
+  const el = document.getElementById("stamp-preview");
+  if (a >= 1950 && a <= 2021 && b >= 1950 && b <= 2021) {
+    g.stampYear = Math.max(a, b) + 6;
+    el.textContent = `📸 照片日期戳将是 ${g.stampYear} 年 1 月 1 日`;
+  } else {
+    g.stampYear = null;
+    el.textContent = "";
+  }
+}
+document.getElementById("birth-a").addEventListener("input", calcStamp);
+document.getElementById("birth-b").addEventListener("input", calcStamp);
+
+// 跨年倒计时
+function tick() {
+  const target = new Date("2027-01-01T00:00:00+08:00").getTime();
+  const diff = target - Date.now();
+  const el = document.getElementById("countdown");
+  if (diff <= 0) { el.textContent = "2027，新年快乐"; return; }
+  const d = Math.floor(diff / 86400000), h = Math.floor(diff / 3600000) % 24,
+        m = Math.floor(diff / 60000) % 60, s = Math.floor(diff / 1000) % 60;
+  el.textContent = `距 2027 还有 ${d} 天 ${h} 时 ${m} 分 ${s} 秒`;
+}
+setInterval(tick, 1000); tick();
+
+function go(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  window.scrollTo(0, 0);
+}
+
+// 落地页示例图（canvas 生成复古占位图，部署时可替换为真实样图）
+(function drawDemo() {
+  const c = document.createElement("canvas"); c.width = 600; c.height = 450;
+  const x = c.getContext("2d");
+  const grad = x.createLinearGradient(0, 0, 0, 450);
+  grad.addColorStop(0, "#a03428"); grad.addColorStop(1, "#6e1f14");
+  x.fillStyle = grad; x.fillRect(0, 0, 600, 450);
+  x.fillStyle = "rgba(255,217,142,.9)"; x.font = "28px serif"; x.textAlign = "center";
+  x.fillText("你 们 的 童 年 合 照", 300, 200);
+  x.font = "16px serif"; x.fillStyle = "rgba(253,246,233,.7)";
+  x.fillText("上传后 30 秒，这里会出现你们小时候的样子", 300, 245);
+  x.fillStyle = "#ff9d5c"; x.font = "14px monospace"; x.textAlign = "right";
+  x.fillText("2002 01 01", 560, 420);
+  document.getElementById("demo-img").src = c.toDataURL("image/jpeg", .85);
+})();
+
+// 兑换码
+async function redeem() {
+  const code = document.getElementById("code-input").value.trim().toUpperCase();
+  const errEl = document.getElementById("code-error");
+  errEl.textContent = "";
+  if (!code) { errEl.textContent = "请输入兑换码"; return; }
+  const btn = document.getElementById("redeem-btn");
+  btn.disabled = true; btn.textContent = "验证中…";
+  try {
+    const r = await fetch("/api/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+    const d = await r.json();
+    if (!d.ok) { errEl.textContent = d.error; return; }
+    g.code = code; g.usesLeft = d.usesLeft;
+    go("page-upload");
+  } catch { errEl.textContent = "网络异常，请重试"; }
+  finally { btn.disabled = false; btn.textContent = "验证兑换码"; }
+}
+
+// 风格选择
+document.querySelectorAll(".style-chip").forEach(chip => {
+  chip.onclick = () => {
+    document.querySelectorAll(".style-chip").forEach(c => c.classList.remove("sel"));
+    chip.classList.add("sel");
+    g.style = chip.dataset.style;
+  };
+});
+
+// 上传（自动压缩到长边 1200px，避免超过 Vercel 请求体限制）
+function compressImage(dataUrl) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1200;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.src = dataUrl;
+  });
+}
+
+document.getElementById("file-input").onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { document.getElementById("upload-error").textContent = "图片不能超过 10MB"; return; }
+  const reader = new FileReader();
+  reader.onload = async () => {
+    g.image = await compressImage(reader.result);
+    document.getElementById("upload-box").innerHTML = `<img src="${g.image}">`;
+  };
+  reader.readAsDataURL(f);
+};
+
+// 演示模式复古滤镜（无 API key 时模拟生成效果）
+function vintageFilter(dataUrl) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      const scale = Math.min(1, 1024 / img.width);
+      c.width = img.width * scale; c.height = img.height * scale;
+      const x = c.getContext("2d");
+      x.filter = "sepia(.55) contrast(.92) brightness(1.05) saturate(1.15)";
+      x.drawImage(img, 0, 0, c.width, c.height);
+      // 颗粒
+      const id = x.getImageData(0, 0, c.width, c.height), d = id.data;
+      for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 22; d[i] += n; d[i+1] += n; d[i+2] += n; }
+      x.putImageData(id, 0, 0);
+      // 日期戳（按用户出生年份动态计算）
+      x.fillStyle = "#ff9d5c"; x.font = `${Math.round(c.width * .032)}px monospace`; x.textAlign = "right";
+      x.fillText(`${g.stampYear} 01 01`, c.width - 24, c.height - 22);
+      resolve(c.toDataURL("image/jpeg", .9));
+    };
+    img.src = dataUrl;
+  });
+}
+
+let loadingTimer;
+function startLoadingTexts() {
+  const y = g.stampYear || "那年";
+  const texts = [`正在回到 ${y}…`, "翻找旧相册…", "给你们换上小校服…", `盖上 ${y} 年的日期戳…`];
+  let i = 0;
+  document.getElementById("loading-text").textContent = texts[0];
+  loadingTimer = setInterval(() => {
+    i = (i + 1) % texts.length;
+    document.getElementById("loading-text").textContent = texts[i];
+  }, 3500);
+}
+
+async function generate() {
+  const errEl = document.getElementById("upload-error");
+  errEl.textContent = "";
+  if (!g.image) { errEl.textContent = "请先上传合照"; return; }
+  calcStamp();
+  if (!g.stampYear) { errEl.textContent = "请填写两人的出生年份（1950-2021）"; return; }
+  if (!document.getElementById("agree-check").checked) { errEl.textContent = "请先勾选同意照片使用协议"; return; }
+  go("page-loading"); startLoadingTexts();
+  try {
+    const r = await fetch("/api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        code: g.code, image: g.image, style: g.style,
+        birthA: document.getElementById("birth-a").value,
+        birthB: document.getElementById("birth-b").value
+      })
+    });
+    const d = await r.json();
+    if (!d.ok) { clearInterval(loadingTimer); go("page-upload"); errEl.textContent = d.error; return; }
+    g.stampYear = d.stampYear || g.stampYear;
+    g.result = d.mock ? await vintageFilter(d.image) : d.image;
+    g.mock = d.mock; g.usesLeft = d.usesLeft;
+    clearInterval(loadingTimer);
+    document.getElementById("before-img").src = g.image;
+    document.getElementById("after-img").src = g.result;
+    document.getElementById("after-caption").textContent = `${g.stampYear} · 想象中的我们`;
+    document.getElementById("again-btn").textContent = g.usesLeft > 0 ? `再生成一次（剩余 ${g.usesLeft} 次）` : "次数已用完";
+    document.getElementById("again-btn").disabled = g.usesLeft <= 0;
+    go("page-result");
+  } catch {
+    clearInterval(loadingTimer); go("page-upload");
+    errEl.textContent = "网络异常，请重试";
+  }
+}
+
+document.getElementById("again-btn").onclick = () => { if (g.usesLeft > 0) generate(); };
+
+// 下载对比拼图（含 AI 生成标识与水印）
+document.getElementById("download-btn").onclick = () => {
+  const a = new Image(), b = new Image();
+  let loaded = 0;
+  const done = () => {
+    const w = 1080, h = 640;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d");
+    x.fillStyle = "#fdf6e9"; x.fillRect(0, 0, w, h);
+    const draw = (img, dx) => {
+      const iw = 500, ih = 500;
+      const s = Math.min(iw / img.width, ih / img.height);
+      const dw = img.width * s, dh = img.height * s;
+      x.fillStyle = "#fff"; x.fillRect(dx - 8, 32 - 8, iw + 16, ih + 56);
+      x.drawImage(img, dx + (iw - dw) / 2, 32 + (ih - dh) / 2, dw, dh);
+    };
+    draw(a, 20); draw(b, 560);
+    x.fillStyle = "#8a6d4a"; x.font = "20px serif"; x.textAlign = "center";
+    x.fillText("2026 · 现在", 270, 590);
+    x.fillText(`${g.stampYear} · 想象中的我们`, 810, 590);
+    x.font = "16px sans-serif"; x.fillStyle = "rgba(0,0,0,.45)";
+    x.textAlign = "right";
+    x.fillText("AI生成 · 跨年照相馆", w - 16, h - 12);
+    const link = document.createElement("a");
+    link.download = "跨年照相馆-第一张合照.jpg";
+    link.href = c.toDataURL("image/jpeg", .92);
+    link.click();
+  };
+  a.onload = b.onload = () => { if (++loaded === 2) done(); };
+  a.src = g.image; b.src = g.result;
+};
+
+function shareInvite() {
+  const text = "我在「跨年照相馆」生成了我们小时候的第一张合照，快用兑换码也来生成一张：#要是我们从小就认识 #新年的第一张合照";
+  if (navigator.share) {
+    navigator.share({ title: "跨年照相馆", text, url: location.href }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(text + " " + location.href);
+    alert("邀请文案已复制，去发给 TA 吧");
+  }
+}
+</script>
+</body>
+</html>
