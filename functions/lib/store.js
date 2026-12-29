@@ -1,14 +1,20 @@
-// 兑换码存储（Cloudflare KV，随 Pages 一起绑定，无需第三方账号）
-export async function getUsesLeft(env, code) {
-  const v = await env.CODES.get(`code:${code}`);
-  return v == null ? null : parseInt(v, 10);
+export function json(data, status = 200) {
+  return Response.json(data, {status,headers:{'Cache-Control':'no-store'}});
 }
-
-export async function consume(env, code) {
-  const cur = await getUsesLeft(env, code);
-  if (cur == null) return null;
-  if (cur <= 0) return -1;
-  const after = cur - 1;
-  await env.CODES.put(`code:${code}`, String(after));
-  return after;
+export function normalize(raw) {
+  if (typeof raw!=='string') return '';
+  const code = raw.trim().toUpperCase();
+  return code.length<=20 ? code : '';
+}
+export async function getUsesLeft(env, code) {
+  if (!code) return null;
+  const value=await env.CODES.get('code:'+code);
+  if (value===null) return null;
+  const count=Number(value);
+  return Number.isSafeInteger(count) && count>=0 ? count : 0;
+}
+export function rejected(count) {
+  if (count===null) return json({ok:false,error:'兑换码不存在，请核对后重试'},404);
+  if (count<=0) return json({ok:false,error:'该兑换码已用完次数'},403);
+  return null;
 }
