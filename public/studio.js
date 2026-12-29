@@ -7,6 +7,9 @@ const sampleYear=Number(document.querySelector('.past small').textContent.slice(
 const sample={sample:true,now:{image:document.querySelector('.now img'),zoom:1},then:{image:document.querySelector('.past img'),zoom:1},name:'小满',wish:defaults,stampYear:sampleYear};
 const clonePhoto=p=>({image:p.image,zoom:1});
 const local=['127.0.0.1','localhost'].includes(location.hostname);
+const photoOrigin='https://ai.knzhaoxiang.com';
+const liveSite=location.origin==='https://knzhaoxiang.com';
+const defaultGuide=$('trialGuide').textContent;
 let t=0,raf=0,gen=0,playing=false,source,context,activeUrl,toastTimer,locked=false;
 let film,pass=null,own={},homeSample=false;
 const seconds=16;
@@ -39,7 +42,8 @@ function gate(){
 }
 $('make').onclick=gate;
 $('changeCode').onclick=()=>{
- pass=null;own={};film=null;resetConsent();for(const id of ['oldPhoto','youngPhoto'])$(id).removeAttribute('src');gate();
+ if(pass?.live&&own.then&&!confirm('换码会清空当前照片，请先保存作品。确定换码？'))return;
+ clearData(false);pass=null;$('trialGuide').textContent=defaultGuide;gate();
 };
 $('partnerAgree').onchange=$('agree').onchange=()=>validation('');
 function resetConsent(){$('agree').checked=$('partnerAgree').checked=false}
@@ -53,12 +57,20 @@ $('closeGuide').onclick=()=>$('guide').close();
 async function post(path,data){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),path==='redeem'?18000:105000);
  try{
-  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal:controller.signal,cache:'no-store'});
+  const upload=path==='generate'&&pass?.live;
+  const headers={'Content-Type':'application/json'};
+  if(upload){
+   if(!liveSite||!pass.session)throw Error('请重新验证兑换码。');
+   headers.Authorization='Bearer '+pass.session;
+  }
+  const r=await fetch((upload?photoOrigin:'')+'/api/'+path,{method:'POST',headers,
+   body:JSON.stringify(data),signal:controller.signal,cache:'no-store',credentials:'omit',
+   redirect:'error',referrerPolicy:'strict-origin'});
   const d=await r.json();
   if(!r.ok||!d.ok)throw Error(d.error||'请稍后重试。');
   return d
  }catch(e){
-  if(e instanceof TypeError||e instanceof SyntaxError||e.name==='AbortError')throw Error('连接中断，请检查网络后再试。');
+  if(e instanceof TypeError||e instanceof SyntaxError||e.name==='AbortError')throw Error(path==='generate'&&pass?.live?'连接中断，未自动重拍。请重新验证兑换码核对余额。':'连接中断，请检查网络后再试。');
   throw e
  }finally{clearTimeout(timeout)}
 }
@@ -79,12 +91,21 @@ $('redeem').onsubmit=async e=>{
  $('code-error').textContent='';busy(true);$('redeem-btn').textContent='正在验证…';
  try{
   const info=await post('redeem',{code});
-  const ai=local&&info.aiReady===true;
+  const live=liveSite&&info.aiReady===true&&info.photoOrigin===photoOrigin&&
+    /^[\w-]{43}$/.test(info.session||'')&&info.variants?.length===1&&info.variants[0]==='four';
+  if(info.aiReady&&!local&&!live)throw Error('照片服务地址异常，请从正式网站进入。');
+  const ai=(local||live)&&info.aiReady===true;
   if(pass?.code!==code){
    resetConsent();
    if(pass){own={};film=null;clearProof()}
   }
-  pass={code,left:info.usesLeft,ai,four:ai&&info.variants?.includes('four'),variants:info.variants||[]};
+  pass={code:live?null:code,left:info.usesLeft,ai,live,session:live?info.session:null,
+    four:ai&&info.variants?.includes('four'),variants:info.variants||[]};
+  if(live){
+   $('quotaNotice').textContent='首张成功后扣 1 次。可用时，45 分钟内可手动调整一次。修改文案和导出不扣次数，离开前请保存作品。';
+   $('arkNotice').textContent='仅限两位成年人。完整合照经压缩后直传照相馆的中国大陆照片服务，再发往火山方舟北京接口，生成想象中的童年合照。取景调整只影响成片。照片服务不把照片写入数据库，重拍校验信息短暂保留。只向模型描述年代，不发送出生年份、昵称、约定或兑换码。清空本页不会撤回已经发出的请求。';
+   $('trialGuide').textContent='样片可免费试做。用自己的合照生成童年照需双方同意，成功后扣 1 次。请先保存作品再离开页面。';
+  }
   $('sameStyle').hidden=!ai;
   $('schoolStyle').hidden=!pass.four;
   document.querySelector('input[value="'+(pass.four?'school':ai?'same':'studio90')+'"]').checked=true;
@@ -114,8 +135,8 @@ function refresh(){
  $('partner').hidden=!ai||!!own.fixture;
  $('arkNotice').hidden=!ai||!!own.fixture;
  $('quotaNotice').hidden=!ai||!pass.four;
- $('useFixture').hidden=!ai||!pass.four||!!own.now;
- $('balance').textContent=ai?'本机试拍 · 可请求 '+pass.variants.length+' 次':'试做不扣次数';
+ $('useFixture').hidden=pass.live||!ai||!pass.four||!!own.now;
+ $('balance').textContent=ai&&pass.live?'剩余 '+pass.left+' 次':ai?'本机试拍 · 可请求 '+pass.variants.length+' 次':'试做不扣次数';
  $('modeNote').textContent=preset?'用示例的两张照片试做，看看你写的称呼和约定。':ai?(pass.four?'先看童年合照，满意再做成短片。改昵称、改约定和导出都不消耗生成额度。':'每次试拍只发一张合照。返回修改可切换模型对比，改昵称和导出不再收费。'):'本页仅供预览。上传合照可试做复古转场，人物年龄不变。想看童年效果，请用样片试做。';
  $('usePair').textContent=preset?'换成我的照片':'用样片试做';
  $('thumb').hidden=$('photoTools').hidden=$('replace').hidden=!own.now;
@@ -136,13 +157,17 @@ function refresh(){
   $('eraNote').textContent=years?year+' 年 · 一年级迎新照。'+era+'，想象你们坐在同一间教室。':'填好出生年份，自动匹配小学教室、衣服和老照片的质感。';
  }
  $('consent').hidden=preset||!!own.fixture;
- if(ai&&pass.four)$('modeNote').textContent=own.fixture?'仅用内置的虚构成年合照向火山方舟北京接口请求一张童年照。':'本机试拍 · 可直接用虚构合照，或由两位成年人分别同意后再上传自己的照片。';
+ if(ai&&pass.four&&!pass.live)$('modeNote').textContent=own.fixture?'仅用内置的虚构成年合照向火山方舟北京接口请求一张童年照。':'本机试拍 · 可直接用虚构合照，或由两位成年人分别同意后再上传自己的照片。';
  $('policy').textContent=ai?'我在照片中，已满 18 岁，单独同意按上述方式处理本人的人脸照片。':'我已获得双方同意使用合照。试做只在本页处理照片，刷新后清空。';
- $('createLabel').textContent=!ai?'制作 16 秒短片':ready?'使用已生成的童年照 · 免费':pass.variants.includes(variant())?(pass.four?'试拍并制作短片 · 1 张':'试拍并制作短片 · 约 '+variantInfo().price+' 元'):'此模型本轮已请求过';
+ if(ai&&pass.live){
+  $('createLabel').textContent=ready?'用这张童年照制作短片':pass.variants.length?'生成童年合照 · 1 次':own.then?'请恢复原风格或重新验证兑换码':'请重新验证兑换码';
+  if(own.then&&!ready)$('modeNote').textContent='恢复上次的风格和年代可以继续制作。重新拍摄请先保存作品，再点「换个兑换码」。';
+ }else $('createLabel').textContent=!ai?'制作 16 秒短片':ready?'使用已生成的童年照 · 免费':pass.variants.includes(variant())?(pass.four?'试拍并制作短片 · 1 张':'试拍并制作短片 · 约 '+variantInfo().price+' 元'):'此模型本轮已请求过';
 }
 for(const id of ['birth-a','birth-b','nickname','wish','styles','variants'])$(id).oninput=()=>{refresh();validation('')};
 $('usePair').onclick=()=>{
  if(own.sample){$('file-input').click();return}
+ if(pass.live&&own.then)return validation('请先保存当前作品，再清空照片试做样片。');
  if(own.now&&!confirm('切换后会用示例照片替换当前照片。确定继续吗？'))return;
  own={sample:true,now:clonePhoto(sample.now),then:clonePhoto(sample.then)};
  resetConsent();
@@ -159,7 +184,10 @@ $('useFixture').onclick=async()=>{
  $('birth-a').value=String(sampleYear-7);$('birth-b').value=String(sampleYear-6);$('nickname').value='小满';
  validation('');refresh()
 };
-$('upload').onclick=()=>$('file-input').click();
+$('upload').onclick=()=>{
+ if(pass.live&&own.then)return validation('请先保存作品，再通过「换个兑换码」开始新的拍摄。');
+ $('file-input').click();
+};
 async function copy(msg){
  try{await navigator.clipboard.writeText(msg);toast('已复制')}catch(e){
  const ta=document.createElement('textarea');ta.value=msg;document.body.append(ta);ta.select();
@@ -247,17 +275,22 @@ $('file-input').onchange=async e=>{
 };
 $('cropNow').onclick=()=>openCrop('Now');
 $('cropThen').onclick=()=>{stop();openCrop('Then')};
-function clearData(){
+function clearData(notify=true){
+ if(notify&&pass?.live&&own.then&&!confirm('清空后无法恢复这次生成的照片，已使用的次数不退回。请先保存作品。继续吗？'))return;
+ draft=null;drag=null;
  stop();clearURL();own={};film=null;
  $('nickname').value='';$('wish').value=defaults;resetConsent();
  $('birth-a').value=$('birth-b').value='';$('letter').open=false;$('file-input').value='';
  clearProof();
+ $('thumb').getContext('2d').clearRect(0,0,900,420);
  $('retake').open=false;
  document.querySelector(pass.four?'input[value="school"]':pass.ai?'input[value="same"]':'input[value="studio90"]').checked=true;
  stage.clearRect(0,0,720,1280);pen.clearRect(0,0,finder.width,finder.height);
- edit();toast('已清空本次照片和文案')
+ if(!notify)return;
+ if(pass.live&&!pass.variants.length){pass=null;$('trialGuide').textContent=defaultGuide;gate()}else edit();
+ toast('已清空本次照片和文案')
 }
-$('reset').onclick=$('clear').onclick=clearData;
+$('reset').onclick=$('clear').onclick=()=>clearData();
 // Only the local trial uses a colour treatment. No request or KV write is needed.
 async function develop(asset,style){
  const c=document.createElement('canvas'),g=c.getContext('2d');
@@ -312,7 +345,7 @@ function review(message='',face='both'){
  $('swap').hidden=own.picks?.length!==2;
  $('swap').textContent=own.pick===1?'换回第一张':'看看第二张';
  $('retake').open=false;$('retake').hidden=!own.canCorrect;
- $('retakeHint').textContent=(style()==='school'?'选「两张脸都显大」会在第一张童年照上继续减龄。其他选项用成人原照重拍。':'用成人原照重拍。')+'两个人都可能变化。两张任选，消耗一张模型额度，不另扣兑换次数。';
+ $('retakeHint').textContent=(style()==='school'?'选「两张脸都显大」会在第一张童年照上继续减龄。其他选项用成人原照重拍。':'用成人原照重拍。')+'两个人都可能变化。两张任选，不另扣兑换次数。';
  document.querySelector('[data-fix="scene"]').hidden=style()!=='school';
  $('checkResult').textContent=PORTRAIT.verdict(own.check,own.then.analysis);
  $('checkResult').dataset.status=own.then.analysis.status;
@@ -340,17 +373,20 @@ async function make(reason=''){
  if(!year)return validation(pass.ai&&!own.sample?'请填写两位成年人的四位出生年份。':'请填写两人的出生年份，范围为 1950 至 2021 年。');
  if(!own.sample&&!own.fixture&&!$('agree').checked)return validation('请先确认双方同意使用这张照片。');
  const needPhoto=!own.sample&&(!!reason||!own.then||own.key!==signature());
- if(pass.ai&&!own.sample&&Math.max(+$('birth-a').value,+$('birth-b').value)>new Date().getFullYear()-18)return validation('本机试拍仅限两位已满 18 岁的成年人。');
+ if(pass.ai&&!own.sample&&Math.max(+$('birth-a').value,+$('birth-b').value)>new Date().getFullYear()-18)return validation('仅限两位已满 18 岁的成年人。');
  if(needPhoto&&pass.ai){
   if(!own.fixture&&!$('partnerAgree').checked)return validation('请先取得另一位成年人的单独同意。');
   if(own.check?.status==='stop')return validation(own.check.text+' 未调用模型。');
   if(!PORTRAIT.frameOk(own.check,own.now))return validation('请调整取景，完整保留两张脸。');
   if(own.check?.status==='manual'&&!confirm(own.check.text+' 确认继续？'))return;
-  if(!reason&&!pass.variants.includes(variant()))return validation('本次试拍请求已发出，未再次调用。已有图片可恢复原风格继续编辑。');
+  if(!reason&&!pass.variants.includes(variant()))return validation(pass.live?'本次请求已发出，请恢复原风格继续编辑，或点「换个兑换码」重新验证。':'本次试拍请求已发出，未再次调用。已有图片可恢复原风格继续编辑。');
   if(pass.four){
    const choice=reason?Array.from(document.querySelectorAll('[data-fix]')).find(b=>b.dataset.fix===reason)?.textContent:'';
    const source=refine?'第一张 AI 童年照':own.fixture?'内置虚构合照':'经双方授权的完整合照';
-   if(!confirm((reason?'已选「'+choice+'」。'+(refine?'在童年照上继续减龄，':'用原照重拍整张，')+'两人都可能变化，消耗 1 张模型额度，不再扣兑换次数。\n':'')+'请先确认免费保护已生效，或 4.0 剩余可用上限低于剩余免费张数。确认将'+source+'发给火山方舟北京接口，试拍一张？'))return;
+   if(pass.live){
+    const detail=reason?'已选「'+choice+'」。仅可调整一次，两个人都可能变化，仍可选回第一张。':'生成成功后扣 1 次兑换次数。';
+    if(!confirm(detail+'\n确认将'+source+'经照相馆照片服务发往火山方舟北京接口？'))return;
+   }else if(!confirm((reason?'已选「'+choice+'」。'+(refine?'在童年照上继续减龄，':'用原照重拍整张，')+'两人都可能变化，消耗 1 张模型额度，不再扣兑换次数。\n':'')+'请先确认免费保护已生效，或 4.0 剩余可用上限低于剩余免费张数。确认将'+source+'发给火山方舟北京接口，试拍一张？'))return;
   }else if(!confirm('将完整合照发给火山方舟北京接口，使用 '+variantInfo().title+' 请求 1 张图，预计 '+variantInfo().price+' 元。确认继续吗？'))return;
  }
  const key=signature();
@@ -364,7 +400,7 @@ async function make(reason=''){
     if(reason)own.canCorrect=false;
     const permission=own.fixture?{sample:true}:{consent:$('agree').checked,partnerConsent:$('partnerAgree').checked};
     const reference=refine?{firstPortrait:own.picks[0].image.src}:own.fixture?{}:{image:own.now.image.src};
-    const d=await post('generate',{code:pass.code,hints:own.check?.hints,correction:reason,...permission,...reference,variant:selected,style:style(),birthA:$('birth-a').value,birthB:$('birth-b').value});
+    const d=await post('generate',{...(pass.live?{}:{code:pass.code}),hints:own.check?.hints,correction:reason,...permission,...reference,variant:selected,style:style(),birthA:$('birth-a').value,birthB:$('birth-b').value});
     if(d.mock||!d.image)throw Error('暂时不能生成童年照，请稍后重试。');
     pass.left=d.usesLeft;pass.variants=d.variants;
     const image=await decode(d.image);

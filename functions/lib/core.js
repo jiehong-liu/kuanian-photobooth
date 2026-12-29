@@ -68,31 +68,41 @@ export function createArkTrial(key, mode='quota', fourId=models.get('four'), opt
       const model=variant==='four'?fourId:models.get(variant);
       // Count a request before sending. Losing the response never triggers a retry.
       if (!model||(!again&&!unused.delete(variant))) throw Error('本次测试无法再用该模型。');
-      const resp=await fetch('https://ark.cn-beijing.volces.com/api/v3/images/generations',{
-        method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
-        body:JSON.stringify({model,prompt,image,size:'1536x1024',response_format:'b64_json',
-          ...(variant==='four'?{sequential_image_generation:'disabled'}:{output_format:'jpeg'}),watermark:true})
-      });
-      if (!resp.ok) {
-        const details=await resp.json().catch(()=>null);
-        const errorCode=details?.error?.code;
-        const reason=typeof errorCode==='string'&&/^[a-zA-Z.]{2,64}$/.test(errorCode)?errorCode:'Other';
-        console.warn('方舟请求未成功',resp.status,reason);
-        const error=Error('图片服务暂不可用');
-        error.reason=reason;
-        throw error;
-      }
-      const {data}=await resp.json();
-      const b64=data?.[0]?.b64_json;
-      if (!Array.isArray(data)||data.length!==1||typeof b64!=='string'||b64.length<64||b64.length>16000000||
-          !b64.startsWith('/9j/')||b64.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw Error('没有返回预期图片');
-      const photo='data:image/jpeg;base64,'+b64;
-      const out=dimensions(photo);
-      if (!out || (variant==='four' && (out.w!==1536 || out.h!==1024)) || photo===image)
-        throw Error('出图与请求不符');
+      const photo=await requestImage(key,variant,model,prompt,image);
       if (retake && !again) correction={style,hash,frame,childHash:style==='school'?await digest(photo):null};
       return photo;
     }
   };
+}
+
+// The mainland server accepts only the pinned 4.0 model. Never read an endpoint,
+// model, prompt or API credential from the visitor's JSON.
+export async function generateFour(key,style,frame,reason,image){
+  return requestImage(key,'four',models.get('four'),buildPrompt(style,frame,reason),image);
+}
+async function requestImage(key,variant,model,prompt,image){
+  const resp=await fetch('https://ark.cn-beijing.volces.com/api/v3/images/generations',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
+    body:JSON.stringify({model,prompt,image,size:'1536x1024',response_format:'b64_json',
+      ...(variant==='four'?{sequential_image_generation:'disabled'}:{output_format:'jpeg'}),watermark:true})
+  });
+  if (!resp.ok) {
+    const details=await resp.json().catch(()=>null);
+    const errorCode=details?.error?.code;
+    const reason=typeof errorCode==='string'&&/^[a-zA-Z.]{2,64}$/.test(errorCode)?errorCode:'Other';
+    console.warn('方舟请求未成功',resp.status,reason);
+    const error=Error('图片服务暂不可用');
+    error.reason=reason;
+    throw error;
+  }
+  const {data}=await resp.json();
+  const b64=data?.[0]?.b64_json;
+  if (!Array.isArray(data)||data.length!==1||typeof b64!=='string'||b64.length<64||b64.length>16000000||
+      !b64.startsWith('/9j/')||b64.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw Error('没有返回预期图片');
+  const photo='data:image/jpeg;base64,'+b64;
+  const out=dimensions(photo);
+  if (!out || (variant==='four' && (out.w!==1536 || out.h!==1024)) || photo===image)
+    throw Error('出图与请求不符');
+  return photo;
 }

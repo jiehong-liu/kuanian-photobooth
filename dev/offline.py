@@ -17,7 +17,7 @@ html=html.replace('<head>',"""<head>
 for name in ('now.jpg','then.jpg'):
     html=html.replace('src="'+name+'"','src="data:image/jpeg;base64,'+embed(name)+'"')
 def script(m):
-    name=m[1]
+    name=m[1].split('?',1)[0]
     s=(root/name).read_text()
     if name=='studio.js':
         s=s[:s.index('async function post(')]+"""
